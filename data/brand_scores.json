@@ -1,0 +1,61 @@
+{
+    "brands": [
+        {
+            "id": "adidas",
+            "name_cn": "阿迪达斯",
+            "name_en": "Adidas",
+            "score": 60,
+            "category": "运动鞋、运动服装"
+        },
+        {
+            "id": "nike",
+            "name_cn": "耐克",
+            "name_en": "Nike",
+            "score": 40,
+            "category": "运动鞋、运动服装"
+        },
+        {
+            "id": "puma",
+            "name_cn": "彪马",
+            "name_en": "Puma",
+            "score": 30,
+            "category": "运动鞋、运动服装"
+        },
+        {
+            "id": "newbalance",
+            "name_cn": "新百伦",
+            "name_en": "New Balance",
+            "score": 35,
+            "category": "运动鞋、休闲鞋"
+        },
+        {
+            "id": "converse",
+            "name_cn": "匡威",
+            "name_en": "Converse",
+            "score": 25,
+            "category": "帆布鞋、休闲鞋"
+        },
+        {
+            "id": "vans",
+            "name_cn": "万斯",
+            "name_en": "Vans",
+            "score": 25,
+            "category": "滑板鞋、休闲鞋"
+        },
+        {
+            "id": "reebok",
+            "name_cn": "锐步",
+            "name_en": "Reebok",
+            "score": 30,
+            "category": "运动鞋、健身鞋"
+        },
+        {
+            "id": "asics",
+            "name_cn": "亚瑟士",
+            "name_en": "ASICS",
+            "score": 35,
+            "category": "专业跑鞋"
+        }
+    ],
+    "description": "品牌评分用于计算softmax概率，分数越高被选中概率越大"
+}
