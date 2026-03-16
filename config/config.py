@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Dict
 
 # Project paths
-PROJECT_ROOT = Path(__file__).parent
+PROJECT_ROOT = Path(__file__).parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 CONFIG_DIR = PROJECT_ROOT / "config"
 MODEL_DIR = PROJECT_ROOT / "models"
@@ -47,34 +47,34 @@ BRAND_NAMES_CN: Dict[str, str] = {
 SFT_CONFIG = {
     "output_dir": str(MODEL_DIR / "sft_output"),
     "num_train_epochs": 3,
-    "per_device_train_batch_size": 4,
+    "per_device_train_batch_size": 1,
     "gradient_accumulation_steps": 8,
     "learning_rate": 5e-5,
     "warmup_ratio": 0.1,
     "logging_steps": 10,
     "save_steps": 500,
     "save_total_limit": 2,
-    "max_seq_length": 2048,
-    "lora_r": 64,
-    "lora_alpha": 128,
+    "max_seq_length": 512,
+    "lora_r": 16,
+    "lora_alpha": 32,
     "lora_dropout": 0.1,
-    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    "target_modules": ["q_proj", "v_proj"],
 }
 
 # RL (GRPO) Training configuration
 RL_CONFIG = {
     "output_dir": str(MODEL_DIR / "rl_output"),
     "num_train_epochs": 2,
-    "per_device_train_batch_size": 2,
+    "per_device_train_batch_size": 1,  # 减少 batch size
     "gradient_accumulation_steps": 16,
     "learning_rate": 1e-6,
     "warmup_ratio": 0.1,
     "logging_steps": 10,
     "save_steps": 200,
     "save_total_limit": 2,
-    "max_seq_length": 2048,
+    "max_seq_length": 1024,  # 减少 max_seq_length
     "beta": 0.5,  # GRPO beta parameter
-    "num_generations": 4,  # Number of responses to generate per prompt for GRPO
+    "num_generations": 2,  # 减少生成数量，大幅降低内存
 }
 
 # Inference configuration

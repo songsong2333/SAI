@@ -11,9 +11,11 @@ from peft import LoraConfig, get_peft_model, TaskType
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
+    AutoConfig,
     TrainingArguments,
     Trainer,
     DataCollatorForLanguageModeling,
+    BitsAndBytesConfig,
 )
 
 from config.config import (
@@ -70,13 +72,33 @@ class SFTTrainer:
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
-        # Load model
-        logger.info("Loading model...")
+        # Load model with 4-bit quantization to save memory
+        logger.info("Loading model with 4-bit quantization...")
+        quantization_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_quant_type="nf4",
+        )
+
+        # 手动加载 config 并修正 model type (qwen3_5 -> qwen2_5)
+        try:
+            config = AutoConfig.from_pretrained(model_name, trust_remote_code=True)
+        except Exception:
+            # 如果自动加载失败，手动从缓存读取并修正
+            from transformers.models.auto.configuration_auto import CONFIG_MAPPING
+            config = AutoConfig.from_pretrained(model_name, trust_remote_code=True, _from_pipeline=True)
+            if config.model_type == "qwen3_5":
+                config.model_type = "qwen2_5"
+                logger.info("Converted model type from qwen3_5 to qwen2_5")
+
         self.model = AutoModelForCausalLM.from_pretrained(
             model_name,
+            config=config,
             trust_remote_code=True,
             torch_dtype=torch.bfloat16,
             device_map="auto",
+            quantization_config=quantization_config,
         )
 
         # Resize embeddings to accommodate new token
@@ -153,6 +175,7 @@ class SFTTrainer:
         dataset = dataset.map(
             tokenize_function,
             batched=True,
+            batch_size=100,  # 限制每批处理数量，避免 OOM
             remove_columns=dataset.column_names,
             desc="Tokenizing dataset",
         )
@@ -173,6 +196,9 @@ class SFTTrainer:
         """
         dataset = self.prepare_dataset(data_path)
 
+        # 检测是否支持 bf16
+        use_bf16 = torch.cuda.is_available()
+
         training_args = TrainingArguments(
             output_dir=self.output_dir,
             num_train_epochs=self.config["num_train_epochs"],
@@ -183,10 +209,15 @@ class SFTTrainer:
             logging_steps=self.config["logging_steps"],
             save_steps=self.config["save_steps"],
             save_total_limit=self.config["save_total_limit"],
-            bf16=True,
-            dataloader_num_workers=4,
+            bf16=use_bf16,
+            dataloader_num_workers=2,  # 减少 workers 数量
+            dataloader_pin_memory=False,  # 节省内存
             report_to="none",
             remove_unused_columns=False,
+            # 内存优化
+            max_steps=1000,  # 限制最大步数
+            eval_strategy="no",
+            save_strategy="steps",
         )
 
         trainer = Trainer(

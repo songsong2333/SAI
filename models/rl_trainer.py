@@ -8,8 +8,13 @@ from typing import Dict, List, Optional, Tuple
 
 import torch
 from datasets import Dataset
+from peft import LoraConfig, get_peft_model, TaskType
 from trl import GRPOConfig, GRPOTrainer
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+)
 
 from config.config import (
     MODEL_NAME,
@@ -394,19 +399,39 @@ class RLTrainer:
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
-        # Load model (should be a LoRA-adapted model from SFT)
-        logger.info("Loading model...")
+        # Load model with 4-bit quantization to save memory
+        logger.info("Loading model with 4-bit quantization...")
+        quantization_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_quant_type="nf4",
+        )
         self.model = AutoModelForCausalLM.from_pretrained(
             model_name,
             trust_remote_code=True,
             torch_dtype=torch.bfloat16,
             device_map="auto",
+            quantization_config=quantization_config,
         )
 
         # Resize embeddings
         self.model.resize_token_embeddings(len(self.tokenizer))
 
-        logger.info(f"Model loaded. Parameters: {sum(p.numel() for p in self.model.parameters()):,}")
+        # Setup LoRA for memory efficiency
+        lora_config = LoraConfig(
+            task_type=TaskType.CAUSAL_LM,
+            r=16,
+            lora_alpha=32,
+            lora_dropout=0.1,
+            target_modules=["q_proj", "v_proj"],
+            bias="none",
+            inference_mode=False,
+        )
+        self.model = get_peft_model(self.model, lora_config)
+        self.model.print_trainable_parameters()
+
+        logger.info(f"Model loaded. Trainable parameters: {sum(p.numel() for p in self.model.parameters() if p.requires_grad):,}")
 
     def prepare_dataset(self, data_path: Optional[str] = None) -> Dataset:
         """Prepare training dataset for GRPO.
@@ -483,15 +508,18 @@ class RLTrainer:
             save_total_limit=self.config["save_total_limit"],
             max_seq_length=self.config["max_seq_length"],
             bf16=True,
-            dataloader_num_workers=4,
+            dataloader_num_workers=2,  # 减少 workers
+            dataloader_pin_memory=False,  # 节省内存
             report_to="none",
             remove_unused_columns=False,
             num_generations=self.config["num_generations"],
             beta=self.config["beta"],
-            # Generation config
-            max_new_tokens=512,
+            # Generation config - 减少生成长度以节省内存
+            max_new_tokens=256,
             temperature=0.7,
             top_p=0.9,
+            # 内存优化
+            eval_strategy="no",
         )
 
         trainer = GRPOTrainer(
